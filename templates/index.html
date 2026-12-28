@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MP3 Downloader</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+         padding: 20px; background: #0f1115; color: #e8eaed; font-family: -apple-system, system-ui, sans-serif; }
+  main { width: 100%; max-width: 420px; background: #1a1d23; border-radius: 16px; padding: 24px; }
+  h1 { margin: 0 0 16px; font-size: 22px; text-align: center; }
+  input, button { width: 100%; padding: 14px; border-radius: 10px; font-size: 16px; }
+  input { background: #0f1115; color: #e8eaed; border: 1px solid #333844; }
+  button { margin-top: 12px; border: 0; background: #22a559; color: #fff; font-weight: 600; }
+  button:disabled { opacity: .5; }
+  #bar { display: none; height: 10px; margin-top: 18px; background: #2a2f38; border-radius: 5px; overflow: hidden; }
+  #fill { height: 100%; width: 0; background: #22a559; transition: width .3s; }
+  #status { margin: 14px 0 0; text-align: center; min-height: 20px; overflow-wrap: anywhere; }
+  #save { display: none; margin-top: 8px; text-align: center; color: #5fd68f; }
+</style>
+</head>
+<body>
+<main>
+  <h1>MP3 Downloader</h1>
+  <form id="form">
+    <input id="url" type="url" placeholder="Paste YouTube link" autocomplete="off" required>
+    <button id="button">Download</button>
+  </form>
+  <div id="bar"><div id="fill"></div></div>
+  <p id="status"></p>
+  <a id="save" href="#">Save file again</a>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const show = text => $("status").textContent = text;
+
+function finish(text) {
+  $("button").disabled = false;
+  show(text);
+}
+
+async function poll(id) {
+  try {
+    const res = await fetch("/progress/" + id);
+    if (!res.ok) return finish("Download not found. Please try again.");
+    const job = await res.json();
+    if (job.status === "error") return finish("Error: " + job.message);
+    $("fill").style.width = job.percent + "%";
+    if (job.status === "done") {
+      $("save").href = "/file/" + id;
+      $("save").style.display = "block";
+      finish("Finished: " + job.name);
+      location.href = "/file/" + id;
+      return;
+    }
+    show(job.status === "converting" ? "Converting to MP3..." : "Downloading " + job.percent + "%");
+  } catch (e) {
+    show("Waiting for connection...");
+  }
+  setTimeout(() => poll(id), 700);
+}
+
+$("form").addEventListener("submit", async e => {
+  e.preventDefault();
+  $("button").disabled = true;
+  $("save").style.display = "none";
+  $("bar").style.display = "block";
+  $("fill").style.width = "0";
+  show("Starting...");
+  try {
+    const res = await fetch("/start", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({url: $("url").value})
+    });
+    const data = await res.json();
+    if (!res.ok) return finish(data.error);
+    poll(data.id);
+  } catch (err) {
+    finish("Cannot reach the server.");
+  }
+});
+</script>
+</body>
+</html>
